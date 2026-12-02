@@ -31,7 +31,7 @@ from app.routers import (
 )
 from app.services.cache import cache_service
 
-logging.basicConfig(level=settings.LOG_LEVEL)
+logging.basicConfig(level=settings.LOG_LEVEL.upper())
 logger = logging.getLogger(__name__)
 
 

@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import json
 import uuid
+import csv
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from tests.conftest import COUNTRY_ROWS, _make_country_obj
 
 
 # ── /health ───────────────────────────────────────────────────────────────────
@@ -56,7 +57,7 @@ class TestCountries:
     def test_single_country_404_on_not_found(self, client, mock_db):
         # Make the DB return nothing for the scalar query
         result = MagicMock()
-        result.scalar_one_or_none.return_value = None
+        result.mappings.return_value.first.return_value = None
         mock_db.execute.return_value = result
 
         r = client.get("/api/v1/countries/ZZZ")
@@ -66,36 +67,29 @@ class TestCountries:
 # ── /api/v1/export/csv ────────────────────────────────────────────────────────
 
 class TestExport:
-    def test_csv_export_requires_type_param(self, client):
-        # Missing 'type' query param should return 422 Unprocessable Entity
-        r = client.get("/api/v1/export/csv")
+    def test_csv_export_rejects_invalid_year(self, client):
+        r = client.get("/api/v1/export/csv", params={"year": 1000})
         assert r.status_code == 422
 
-    def test_csv_export_with_generation_type(self, client, mock_db):
-        # Set up mock to return generation records
-        row = MagicMock()
-        row.country_iso3 = "DEU"
-        row.year = 2022
-        row.category_code = None
-        row.total_mt = 1234.5
-        row.per_capita_kg = 14.8
-        row.formal_collection_rate = 0.43
-        row.confidence_tier = "reported"
-        row.is_interpolated = False
+    def test_csv_export_contains_trade_rows(self, client, mock_db):
+        from app.routers.export import _CSV_COLUMNS
 
-        result = MagicMock()
-        result.scalars.return_value.all.return_value = [row]
-        mock_db.execute.return_value = result
-
-        r = client.get("/api/v1/export/csv", params={"type": "generation"})
+        row = dict.fromkeys(_CSV_COLUMNS)
+        row.update(exporter_iso3="DEU", importer_iso3="NGA", year=2022, volume_mt=1234.5)
+        mock_db.execute.return_value.mappings.return_value.all.return_value = [row]
+        r = client.get("/api/v1/export/csv", params={"year": 2022})
         assert r.status_code == 200
-        assert "text/csv" in r.headers.get("content-type", "")
+        assert "text/csv" in r.headers["content-type"]
+        exported = list(csv.DictReader(r.text.splitlines()))
+        assert [(item["exporter_iso3"], item["volume_mt"]) for item in exported] == [("DEU", "1234.5")]
 
 
 # ── /api/v1/reports ───────────────────────────────────────────────────────────
 
 class TestReports:
-    def test_generate_returns_202_with_job_id(self, client, mock_db):
+    def test_generate_returns_202_with_job_id(self, client, mock_db, monkeypatch):
+        renderer = AsyncMock()
+        monkeypatch.setattr("app.routers.reports.generate_report", renderer)
         # Mock the DB insert + commit
         mock_db.execute.return_value = MagicMock()
         mock_db.commit = AsyncMock()
@@ -109,6 +103,7 @@ class TestReports:
         assert "job_id" in body
         assert "poll_url" in body
         assert "estimated_wait_seconds" in body
+        renderer.assert_awaited_once_with(job_id=body["job_id"], report_type="global", params={"year": 2022})
 
     def test_generate_rejects_invalid_report_type(self, client):
         r = client.post(
@@ -133,7 +128,7 @@ class TestReports:
         job.output_url = None
         job.output_expires_at = None
         job.error_message = None
-        job.created_at = None
+        job.created_at = datetime.now(timezone.utc)
         job.completed_at = None
 
         result = MagicMock()

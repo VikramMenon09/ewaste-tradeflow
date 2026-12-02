@@ -38,6 +38,13 @@ class EmbedTokenCreate(BaseModel):
     )
 
 
+def token_owner(user: dict[str, Any] = Depends(get_current_user)) -> str:
+    subject = user.get("sub")
+    if not isinstance(subject, str) or not subject.strip():
+        raise HTTPException(status_code=401, detail="Missing account identity")
+    return subject
+
+
 class EmbedTokenResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -76,7 +83,7 @@ async def create_embed_token(
     request: Request,
     body: EmbedTokenCreate,
     db: AsyncSession = Depends(get_db),
-    user: dict[str, Any] = Depends(get_current_user),
+    owner: str = Depends(token_owner),
 ) -> EmbedTokenResponse:
     """Create a new embed token for the authenticated user.
 
@@ -88,6 +95,7 @@ async def create_embed_token(
 
     row = EmbedToken(
         token=token_value,
+        auth0_user_id=owner,
         label=body.label,
         allowed_origins=body.allowed_origins,
         default_filters=body.default_filters,
@@ -103,18 +111,13 @@ async def create_embed_token(
 async def list_embed_tokens(
     request: Request,
     db: AsyncSession = Depends(get_db),
-    user: dict[str, Any] = Depends(get_current_user),
+    owner: str = Depends(token_owner),
 ) -> list[EmbedTokenResponse]:
-    """List active embed tokens for the authenticated user.
-
-    Note: tokens are stored without a per-user FK in the MVP schema (the
-    EmbedToken model has no auth0_user_id column).  For now this endpoint
-    returns all active tokens; a user-scoped FK can be added in a later
-    migration without changing the API surface.
-    """
-    stmt = select(EmbedToken).where(EmbedToken.is_active == True).order_by(  # noqa: E712
-        EmbedToken.created_at.desc()
-    )
+    """List active tokens owned by the authenticated user."""
+    stmt = select(EmbedToken).where(
+        EmbedToken.auth0_user_id == owner,
+        EmbedToken.is_active.is_(True),
+    ).order_by(EmbedToken.created_at.desc())
     result = await db.execute(stmt)
     rows = result.scalars().all()
     return [EmbedTokenResponse.from_orm_row(r) for r in rows]
@@ -126,7 +129,7 @@ async def deactivate_embed_token(
     request: Request,
     token_id: str,
     db: AsyncSession = Depends(get_db),
-    user: dict[str, Any] = Depends(get_current_user),
+    owner: str = Depends(token_owner),
 ) -> None:
     """Deactivate an embed token.
 
@@ -135,7 +138,7 @@ async def deactivate_embed_token(
     """
     stmt = (
         update(EmbedToken)
-        .where(EmbedToken.token == token_id)
+        .where(EmbedToken.token == token_id, EmbedToken.auth0_user_id == owner)
         .values(is_active=False)
         .returning(EmbedToken.id)
     )
@@ -143,6 +146,6 @@ async def deactivate_embed_token(
     if result.fetchone() is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Embed token '{token_id}' not found",
+            detail="Embed token not found",
         )
     await db.commit()

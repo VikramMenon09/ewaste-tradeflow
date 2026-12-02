@@ -20,6 +20,7 @@ from datetime import datetime, date
 from typing import Optional
 
 from sqlalchemy import (
+    CheckConstraint,
     Boolean,
     BigInteger,
     Column,
@@ -249,6 +250,10 @@ class EmbedToken(Base):
     pre-scoped filters and domain restrictions."""
 
     __tablename__ = "embed_tokens"
+    __table_args__ = (
+        CheckConstraint("NOT is_active OR auth0_user_id IS NOT NULL", name="ck_embed_token_active_owner"),
+    )
+    auth0_user_id = Column(String(128), nullable=True, index=True)
 
     id = _uuid_pk()
     token = Column(String(128), unique=True, nullable=False)

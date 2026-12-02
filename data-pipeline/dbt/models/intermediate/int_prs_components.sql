@@ -63,7 +63,7 @@ import_volumes as (
         year,
         sum(estimated_ewaste_volume_mt) as import_volume_mt
 
-    from {{ ref('int_trade_flows_unified') }}
+    from {{ ref('int_trade_flows_base') }}
     group by 1, 2
 
 ),

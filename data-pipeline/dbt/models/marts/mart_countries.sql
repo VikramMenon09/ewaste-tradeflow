@@ -42,25 +42,6 @@ oecd_members (iso3) as (
         ('TUR'), ('GBR'), ('USA')
 ),
 
--- Income classification from World Bank (sourced via wb_governance or seed)
--- Using a seed table of income classifications that is updated periodically
--- from: https://datahelpdesk.worldbank.org/knowledgebase/articles/906519
-income_class as (
-
-    select
-        iso3,
-        income_classification,
-        region,
-        subregion
-
-    from {{ ref('income_class_prs_weights') }}
-    -- This seed has income_classification by group, not by country.
-    -- For per-country data, see alternative: a country_metadata seed table.
-    -- Fallback: derive from WB governance data's country metadata if available.
-    where false  -- placeholder: this CTE is overridden by the final select logic below
-
-),
-
 -- Derive region/subregion from a known mapping
 -- (These are stable UN geoscheme regions)
 final as (

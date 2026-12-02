@@ -52,14 +52,14 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
 
     # ── App behaviour ────────────────────────────────────────────────────────
-    ENV: str = "development"  # development | staging | production
+    ENV: str = "development"  # development | test | staging | production
     LOG_LEVEL: str = "INFO"
     CORS_ORIGINS: str = "http://localhost:3000"
 
     @field_validator("ENV")
     @classmethod
     def validate_env(cls, v: str) -> str:
-        allowed = {"development", "staging", "production"}
+        allowed = {"development", "test", "staging", "production"}
         if v not in allowed:
             raise ValueError(f"ENV must be one of {allowed}")
         return v

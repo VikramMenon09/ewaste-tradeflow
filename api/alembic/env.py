@@ -21,6 +21,7 @@ from pathlib import Path
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
+from sqlalchemy.engine import make_url
 
 # ── Make the app package importable from the api/ directory ───────────────────
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -34,7 +35,10 @@ import app.models.db  # noqa: E402, F401
 config = context.config
 
 # Use the synchronous DATABASE_SYNC_URL from our settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_SYNC_URL)
+migration_url = make_url(settings.DATABASE_SYNC_URL)
+if migration_url.drivername == "postgresql":
+    migration_url = migration_url.set(drivername="postgresql+psycopg2")
+config.set_main_option("sqlalchemy.url", migration_url.render_as_string(hide_password=False).replace("%", "%%"))
 
 # Interpret the config file for Python logging
 if config.config_file_name is not None:

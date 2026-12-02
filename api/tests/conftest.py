@@ -44,14 +44,6 @@ COUNTRY_ROWS = [
 ]
 
 
-def _make_country_obj(data: dict):
-    """Build a mock SQLAlchemy ORM object from a plain dict."""
-    obj = MagicMock()
-    for k, v in data.items():
-        setattr(obj, k, v)
-    return obj
-
-
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest.fixture()
@@ -59,12 +51,9 @@ def mock_db():
     """Async mock for the SQLAlchemy session dependency."""
     db = AsyncMock()
 
-    # Default: scalars().all() returns country rows
     result = MagicMock()
-    result.scalars.return_value.all.return_value = [
-        _make_country_obj(row) for row in COUNTRY_ROWS
-    ]
-    result.scalar_one_or_none.return_value = _make_country_obj(COUNTRY_ROWS[0])
+    result.mappings.return_value.all.return_value = COUNTRY_ROWS
+    result.mappings.return_value.first.return_value = COUNTRY_ROWS[0]
     db.execute.return_value = result
     return db
 
@@ -74,7 +63,6 @@ def mock_cache(monkeypatch):
     """Replace cache_service with a no-op to avoid Redis dependency."""
     monkeypatch.setattr(cache_service, "get", AsyncMock(return_value=None))
     monkeypatch.setattr(cache_service, "set", AsyncMock(return_value=None))
-    monkeypatch.setattr(cache_service, "connect", AsyncMock(return_value=None))
     monkeypatch.setattr(cache_service, "close", AsyncMock(return_value=None))
 
 

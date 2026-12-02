@@ -37,9 +37,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Startup: warm up DB pool and Redis.  Shutdown: close both."""
+    """Close the lazily initialized database and Redis pools on shutdown."""
     logger.info("Starting up EWasteTradeFlow API (env=%s)", settings.ENV)
-    await cache_service.connect()
     yield
     logger.info("Shutting down EWasteTradeFlow API")
     await cache_service.close()

@@ -57,6 +57,7 @@ jobs:
           PUPPETEER_SERVICE_URL: http://localhost:3001
           PUPPETEER_INTERNAL_KEY: test-key
           ENV: test
+          TEST_EMBED_DATABASE: "1"
         run: pytest --tb=short -q
         working-directory: api
 
@@ -163,6 +164,8 @@ jobs:
           cache-dependency-path: puppeteer/package-lock.json
 
       - name: Install dependencies
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
         run: npm ci --omit=dev
         working-directory: puppeteer
 
